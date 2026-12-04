@@ -57,6 +57,7 @@ ANDROID_KEY_PASSWORD
 
 - الواجهة والأصول والخطوط ومحرك OCR والباركود: محزومة محليًا.
 - قاعدة المعرفة `rules.json`: محزومة داخل الحزمة.
+- فهرس التغطية `ingredients-index.json` و`additives-index.json` و`food-ingredients-index.json`: يُحمَّل عند أول مسح، ويُخزَّن مسبقًا في Service Worker ليعمل دون اتصال بعد ذلك.
 - المنتجات الممسوحة والتقييمات: IndexedDB محلي، صلاحية 30 يومًا، وحد 500 منتج.
 - الصور: من `images.openfoodfacts.org` وتُخزَّن مؤقتًا في Service Worker عند عرضها.
 

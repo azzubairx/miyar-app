@@ -4,6 +4,7 @@ import { getReferences } from '../database';
 import { ArrowIcon, PrintIcon, ShieldIcon } from '../components/Icons';
 import { Badge, Callout, EmptyState, ExternalLink, Meter, SectionHeading } from '../components/ui';
 import { printPage } from '../lib/print';
+import type { AdditiveIndexEntry } from '../database/coverage';
 import type {
   AlertSeverity,
   CosmeticsEvaluationResult,
@@ -208,7 +209,56 @@ function FoodReport({ result }: { result: FoodEvaluationResult }) {
               <div className="additive-list">
                 {result.additives.map((matched) => {
                   const entry = matched.entry;
-                  if (!entry || entry.kind !== 'food_additive') return null;
+                  if (!entry) {
+                    const reference = matched.reference;
+                    if (!reference) return null;
+                    const indexEntry = reference as AdditiveIndexEntry;
+                    const alerting =
+                      indexEntry.above_adi === true ||
+                      indexEntry.overexposure === 'high';
+                    return (
+                      <article
+                        className="additive-card additive-card-index"
+                        key={`index-${reference.label ?? reference.name}-${matched.position}`}
+                      >
+                        <div className="additive-head">
+                          <div>
+                            <span className="additive-e">{reference.label ?? ''}</span>
+                            <h3>{reference.name}</h3>
+                            {indexEntry.name_en && (
+                              <span className="additive-en">{indexEntry.name_en}</span>
+                            )}
+                          </div>
+                          <Badge tone={alerting ? 'amber' : 'neutral'}>
+                            {reference.status_label_ar}
+                          </Badge>
+                        </div>
+                        <p className="additive-raw">ظهر في القائمة باسم: {matched.raw}</p>
+                        <div className="additive-facts">
+                          <div>
+                            <span>الوظيفة</span>
+                            <strong>{reference.functions_ar.join('، ') || 'غير محددة'}</strong>
+                          </div>
+                          <div>
+                            <span>المدخول اليومي المقبول</span>
+                            <strong>
+                              {indexEntry.adi === null
+                                ? 'غير مسجل في الفهرس'
+                                : `${indexEntry.adi} ملغم/كغم من وزن الجسم يوميًا`}
+                            </strong>
+                          </div>
+                        </div>
+                        <p className="additive-note">{reference.note_ar}</p>
+                        <Link
+                          className="text-link"
+                          to={`/knowledge?q=${encodeURIComponent(reference.label ?? reference.name)}`}
+                        >
+                          فتح بطاقة المعرفة <ArrowIcon size={16} />
+                        </Link>
+                      </article>
+                    );
+                  }
+                  if (entry.kind !== 'food_additive') return null;
                   const adi = entry.limits.find((limit) => limit.kind === 'adi');
                   const prohibited = entry.regulatory_status.some((status) => status.status === 'prohibited');
                   return (
@@ -396,6 +446,15 @@ function CosmeticsReport({ result }: { result: CosmeticsEvaluationResult }) {
                         {ingredient.entry && (
                           <span className="ingredient-ar">{ingredient.entry.name_ar}</span>
                         )}
+                        {ingredient.reference && (
+                          <span className="ingredient-ar">
+                            {ingredient.reference.name}
+                            {ingredient.reference.functions_ar.length > 0
+                              ? ` · ${ingredient.reference.functions_ar.slice(0, 2).join(' · ')}`
+                              : ''}
+                            <span className="coverage-tag">فهرس</span>
+                          </span>
+                        )}
                       </th>
                       <td>
                         <Badge tone={severityTone(ingredient.severity)}>
@@ -428,8 +487,18 @@ function CosmeticsReport({ result }: { result: CosmeticsEvaluationResult }) {
                                   </li>
                                 ))}
                               </ul>
+                            ) : ingredient.reference ? (
+                              <p className="muted">
+                                هذا المكوّن معروف في فهرس التغطية، لكن لم تُكتب له بطاقة منسّقة
+                                تحدد الحدود والتركيز.
+                              </p>
                             ) : (
                               <p className="muted">لا توجد حدود منطبقة مسجلة لهذا المكوّن.</p>
+                            )}
+                            {ingredient.reference && (
+                              <p className="detail-note coverage-note">
+                                {ingredient.reference.note_ar}
+                              </p>
                             )}
                             {ingredient.notes_ar.map((note) => (
                               <p className="detail-note" key={note}>

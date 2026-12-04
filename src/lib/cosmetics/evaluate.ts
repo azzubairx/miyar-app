@@ -16,6 +16,12 @@ import {
   splitIngredientList,
   stripCiParenthetical,
 } from '../normalize';
+import {
+  matchIngredient,
+  type IngredientIndex,
+  type IngredientIndexEntry,
+} from '../../database/coverage';
+import { UNMATCHED_INGREDIENTS, arabicQuantity } from '../arabic-count';
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -110,16 +116,40 @@ function buildIngredientResult(
   product: CosmeticsProductInput,
   context: ProductContext,
   index: number,
+  coverage?: IngredientIndexEntry | null,
 ): CosmeticsIngredientResult {
   const base = {
     raw,
     normalized: normalizeText(stripCiParenthetical(raw)),
-    matched: Boolean(entry),
+    matched: Boolean(entry || coverage),
     entry,
+    reference: coverage ?? undefined,
     suggestions: [] as string[],
     position: index,
     concentration_percent: concentration,
   };
+
+  if (!entry && coverage) {
+    const severity =
+      coverage.status === 'prohibited'
+        ? 'regulatory'
+        : coverage.status === 'restricted' ||
+            coverage.status === 'conditional' ||
+            coverage.status === 'not_authorised'
+          ? 'attention'
+          : 'info';
+    const notes = [coverage.note_ar];
+    if (coverage.functions_ar.length > 0) {
+      notes.push(`الوظيفة المعلنة: ${coverage.functions_ar.join('، ')}.`);
+    }
+    return {
+      ...base,
+      regulatory_label_ar: coverage.status_label_ar,
+      severity,
+      applied_limits: [],
+      notes_ar: notes,
+    };
+  }
 
   if (!entry) {
     const isBase = base.normalized.split(' ').some((token) => BASE_INGREDIENTS.has(token));
@@ -280,6 +310,7 @@ export function evaluateCosmetics(
   product: CosmeticsProductInput,
   cosmeticIngredients: CosmeticIngredient[],
   kbVersion: string,
+  coverageIndex?: IngredientIndex,
 ): CosmeticsEvaluationResult {
   const parsed = splitIngredientList(product.ingredientsText);
   const lookup = new Map<string, CosmeticIngredient>();
@@ -302,12 +333,22 @@ export function evaluateCosmetics(
   const results: CosmeticsIngredientResult[] = parsed.map((token, index) => {
     const normalized = cosmeticAliasKey(normalizeText(stripCiParenthetical(token.raw)));
     let entry = lookup.get(normalized);
+    let coverage: IngredientIndexEntry | null = null;
+
+    // The curated record always wins. The coverage index is consulted only when
+    // no reviewed record exists, and it can never produce a "safe" verdict.
+    if (!entry && coverageIndex) {
+      coverage = matchIngredient(token.raw, coverageIndex);
+    }
 
     if (!entry) {
       const candidates = [...lookup.entries()]
         .filter(([key]) => key.length >= 5 && (normalized.includes(key) || key.includes(normalized)))
         .sort((a, b) => b[0].length - a[0].length);
-      if (candidates.length > 0) entry = candidates[0][1];
+      if (candidates.length > 0) {
+        entry = candidates[0][1];
+        coverage = null;
+      }
     }
 
     const provided = product.concentrations[token.raw];
@@ -316,29 +357,45 @@ export function evaluateCosmetics(
         ? provided
         : token.concentration;
 
-    return buildIngredientResult(token.raw, concentration, entry, product, context, index);
+    return buildIngredientResult(
+      token.raw,
+      concentration,
+      entry,
+      product,
+      context,
+      index,
+      coverage,
+    );
   });
 
   const unknownIngredients = results.filter((result) => !result.matched).map((result) => result.raw);
 
+  const isProhibited = (result: CosmeticsIngredientResult) =>
+    result.reference?.status === 'prohibited' || result.regulatory_label_ar === 'محظور';
+  const isRestricted = (result: CosmeticsIngredientResult) =>
+    result.reference
+      ? ['restricted', 'conditional', 'not_authorised'].includes(result.reference.status)
+      : [
+          'مقيد',
+          'مادة حافظة مسموحة',
+          'مرشح UV مسموح',
+          'قيد يحتاج تركيزًا',
+          'يتجاوز حدًا تنظيميًا',
+          'استخدام مشروط',
+          'قيد غير منطبق على هذه الفئة',
+          'غير مسموح في هذه الفئة',
+        ].includes(result.regulatory_label_ar);
+
   const counts = {
-    prohibited: results.filter((result) => result.regulatory_label_ar === 'محظور').length,
-    restricted: results.filter((result) =>
-      [
-        'مقيد',
-        'مادة حافظة مسموحة',
-        'مرشح UV مسموح',
-        'قيد يحتاج تركيزًا',
-        'يتجاوز حدًا تنظيميًا',
-        'استخدام مشروط',
-        'قيد غير منطبق على هذه الفئة',
-        'غير مسموح في هذه الفئة',
-      ].includes(result.regulatory_label_ar),
-    ).length,
+    prohibited: results.filter(isProhibited).length,
+    restricted: results.filter(isRestricted).length,
     labelling: results.filter((result) => result.regulatory_label_ar.startsWith('وسم إلزامي')).length,
     unknown: unknownIngredients.length,
     no_specific_restriction: results.filter(
-      (result) => result.matched && result.regulatory_label_ar === 'لا قيد محدد في قاعدة المعرفة',
+      (result) =>
+        result.matched &&
+        (result.reference?.status === 'unlisted' ||
+          result.regulatory_label_ar === 'لا قيد محدد في قاعدة المعرفة'),
     ).length,
   };
 
@@ -348,6 +405,20 @@ export function evaluateCosmetics(
   for (const result of results) {
     const entry = result.entry;
     if (!entry) {
+      // A coverage match proves the ingredient is known; it only raises an
+      // alert when the annex itself demands attention.
+      if (result.reference) {
+        if (result.severity === 'regulatory' || result.severity === 'attention') {
+          alerts.push({
+            id: `coverage-${result.position}-${result.reference.name}`,
+            severity: result.severity,
+            title_ar: `${result.reference.name}: ${result.reference.status_label_ar}`,
+            message_ar: result.reference.note_ar,
+            reference_ids: result.reference.reference_ids,
+          });
+        }
+        continue;
+      }
       // Base ingredients (water) are matched but have no knowledge-base entry;
       // they must not be reported as unknown or as a coverage gap.
       if (result.matched) continue;
@@ -409,7 +480,7 @@ export function evaluateCosmetics(
       id: 'unknown-summary',
       severity: 'insufficient',
       title_ar: 'مكونات خارج تغطية قاعدة المعرفة',
-      message_ar: `${unknownIngredients.length} مكوّنًا لم يُطابق. غياب المكوّن من قاعدة المعرفة لا يعني أنه آمن، ولا يمكن للمنصة إصدار حكم عليه.`,
+      message_ar: `${arabicQuantity(unknownIngredients.length, UNMATCHED_INGREDIENTS)}. غياب المكوّن من الفهرس لا يعني أنه آمن، ولا يمكن للمنصة إصدار حكم عليه.`,
       reference_ids: [],
     });
   }
@@ -432,7 +503,9 @@ export function evaluateCosmetics(
       'لا تُصدر المنصة درجة مركبة أو مجموعًا واحدًا للمنتج التجميلي؛ تُعرض المحاور التنظيمية منفصلة.',
       'الحدود التنظيمية لا تعني أن المادة آمنة لكل شخص أو لكل استخدام؛ قد تسبب الحساسية حتى ضمن الحد.',
       'لا تُستنتج التراكيز من ترتيب INCI. عند غياب التركيز، لا يمكن التحقق من الحدود ويُعرض ذلك صراحة.',
-      'قاعدة المعرفة تغطي 50 مكوّنًا ذا أولوية فقط، وليست قائمة كاملة بملاحق اللائحة.',
+      `الطبقة المنسّقة تغطي ${cosmeticIngredients.length} مكوّنًا بالتفصيل، وفهرس التغطية يضم ${
+        coverageIndex?.count ?? 0
+      } اسمًا من CosIng يثبت الاسم والوظيفة والملحق دون منح حكم سلامة.`,
       'الامتثال التنظيمي ليس شهادة سلامة، والمنصة لا تستبدل تقييم المختص أو الجهة الرقابية.',
     ],
   };

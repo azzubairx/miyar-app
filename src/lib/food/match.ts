@@ -1,10 +1,13 @@
 import type { FoodAdditive, MatchedIngredient } from '../../types';
 import {
+  canonicalENumber,
   eNumberAliases,
   normalizeText,
   normalizeWithENumbers,
   splitIngredientList,
 } from '../normalize';
+import { matchAdditives, type AdditiveIndex, type FoodIngredientIndex } from '../../database/coverage';
+import { foodCoverageReference, matchFoodIngredient } from '../../database/food-coverage';
 
 function buildAliases(additive: FoodAdditive): string[] {
   const aliases = new Set<string>();
@@ -27,6 +30,7 @@ function buildAliases(additive: FoodAdditive): string[] {
 
 export interface FoodMatchResult {
   additives: MatchedIngredient[];
+  knownIngredients: MatchedIngredient[];
   unknownIngredients: string[];
   tokens: Array<{ raw: string; concentration: number | null }>;
 }
@@ -34,14 +38,21 @@ export interface FoodMatchResult {
 export function matchFoodAdditives(
   ingredientsText: string,
   additives: FoodAdditive[],
+  coverage?: AdditiveIndex,
+  foodIngredients?: FoodIngredientIndex,
 ): FoodMatchResult {
   const tokens = splitIngredientList(ingredientsText);
   const normText = ` ${normalizeWithENumbers(ingredientsText)} `;
   const matched = new Map<string, MatchedIngredient>();
   const matchedTokenKeys = new Set<string>();
+  const curatedKeys = new Set<string>();
 
   for (const additive of additives) {
     const aliases = buildAliases(additive);
+    for (const alias of eNumberAliases(additive.e_number)) curatedKeys.add(alias);
+    for (const alias of aliases) {
+      if (/^e\d{3,4}[a-z]*$/.test(alias)) curatedKeys.add(alias);
+    }
     let hit = false;
 
     for (const alias of aliases) {
@@ -81,6 +92,50 @@ export function matchFoodAdditives(
     if (matchingToken) matchedTokenKeys.add(normalizeText(matchingToken.raw));
   }
 
+  // Coverage only fills the gaps left by the curated records. It identifies an
+  // additive and its class; it never supplies an ADI or a regulatory verdict.
+  if (coverage) {
+    const { matches, matchedTokens } = matchAdditives(ingredientsText, coverage);
+    const seen = new Set<string>();
+    for (const match of matches) {
+      if (curatedKeys.has(match.entry.key) || seen.has(match.entry.key)) continue;
+      seen.add(match.entry.key);
+      matched.set(`index:${match.entry.key}`, {
+        raw: match.raw,
+        normalized: normalizeText(match.raw),
+        matched: true,
+        reference: match.entry,
+        suggestions: [],
+        position: match.position,
+        concentration_percent: match.concentration_percent,
+      });
+    }
+    for (const token of matchedTokens) matchedTokenKeys.add(token);
+  }
+
+  // Known food ingredients come from the Open Food Facts taxonomy. They fill
+  // the remaining gaps so the reader sees which names are recognised, but they
+  // never become additives and never carry a safety verdict.
+  const knownIngredients: MatchedIngredient[] = [];
+  if (foodIngredients) {
+    tokens.forEach((token, index) => {
+      const key = normalizeText(token.raw);
+      if (matchedTokenKeys.has(key)) return;
+      const entry = matchFoodIngredient(token.raw, foodIngredients);
+      if (!entry) return;
+      knownIngredients.push({
+        raw: token.raw,
+        normalized: key,
+        matched: true,
+        reference: foodCoverageReference(entry),
+        suggestions: [],
+        position: index,
+        concentration_percent: token.concentration,
+      });
+      matchedTokenKeys.add(key);
+    });
+  }
+
   const unknownIngredients = tokens
     .filter((token) => !matchedTokenKeys.has(normalizeText(token.raw)))
     .map((token) => token.raw)
@@ -88,6 +143,7 @@ export function matchFoodAdditives(
 
   return {
     additives: [...matched.values()].sort((a, b) => a.position - b.position),
+    knownIngredients,
     unknownIngredients,
     tokens,
   };

@@ -214,11 +214,17 @@ export default function ResultPage() {
           <div className="summary-grid">
             <article className="summary-card">
               <h3>المكونات</h3>
-              <p className="summary-number">{result.ingredients.length}</p>
+              <p className="summary-number" dir="ltr">
+                {result.ingredients.filter((item) => item.matched).length}
+                <span className="summary-of"> / {result.ingredients.length}</span>
+              </p>
               <p>
                 {result.unknownIngredients.length > 0
-                  ? `${arabicQuantity(result.unknownIngredients.length, UNMATCHED_INGREDIENTS)}.`
-                  : 'كل المكونات المدرجة طابقت قاعدة المعرفة أو لم تحتج مطابقة.'}
+                  ? `معروفة في الفهرس. ${arabicQuantity(
+                      result.unknownIngredients.length,
+                      UNMATCHED_INGREDIENTS,
+                    )}.`
+                  : 'كل المكونات المدرجة معروفة في الفهرس أو لم تحتج مطابقة.'}
               </p>
             </article>
 

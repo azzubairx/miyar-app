@@ -29,6 +29,13 @@ export const UNMATCHED_INGREDIENTS: CountForms = {
   many: 'مكوّنًا لم يُطابق قاعدة المعرفة',
 };
 
+export const IDENTIFIED_ADDITIVES: CountForms = {
+  one: 'إضافة واحدة معروفة',
+  two: 'إضافتان معروفتان',
+  few: 'إضافات معروفة',
+  many: 'إضافة معروفة',
+};
+
 export const MATCHED_INGREDIENTS: CountForms = {
   one: 'مكوّن واحد طابق قاعدة المعرفة',
   two: 'مكوّنان طابقا قاعدة المعرفة',
@@ -48,6 +55,13 @@ export const RESTRICTED_INGREDIENTS: CountForms = {
   two: 'مكوّنان مقيّدان بشرط أو حد',
   few: 'مكوّنات مقيدة بشرط أو حد',
   many: 'مكوّنًا مقيّدًا بشرط أو حد',
+};
+
+export const LISTED_INGREDIENTS: CountForms = {
+  one: 'مكوّن واحد مدرج في ملحق مسموح به',
+  two: 'مكوّنان مدرجان في ملحق مسموح به',
+  few: 'مكونات مدرجة في ملاحق مسموح بها',
+  many: 'مكوّنًا مدرجًا في ملحق مسموح به',
 };
 
 export const LABELLED_INGREDIENTS: CountForms = {

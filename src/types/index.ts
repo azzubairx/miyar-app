@@ -185,11 +185,37 @@ export interface CosmeticsProductInput {
 
 /* -------------------------------- Results -------------------------------- */
 
+export type CoverageStatus =
+  | 'prohibited'
+  | 'restricted'
+  | 'conditional'
+  | 'not_authorised'
+  | 'listed'
+  | 'unlisted';
+
+/**
+ * A known name from the coverage index. It proves recognition and function,
+ * never a full evaluation: curated entries remain the only source of a verdict.
+ */
+export interface CoverageReference {
+  kind: 'coverage';
+  name: string;
+  /** Short code shown in tables, such as "E 330" or an annex entry. */
+  label?: string;
+  status: CoverageStatus;
+  status_label_ar: string;
+  functions_ar: string[];
+  annex?: string;
+  note_ar: string;
+  reference_ids: string[];
+}
+
 export interface MatchedIngredient {
   raw: string;
   normalized: string;
   matched: boolean;
   entry?: KnowledgeEntry;
+  reference?: CoverageReference;
   suggestions: string[];
   position: number;
   concentration_percent?: number | null;
@@ -256,6 +282,7 @@ export interface FoodEvaluationResult {
   product: FoodProductInput;
   ingredients: MatchedIngredient[];
   additives: MatchedIngredient[];
+  knownIngredients?: MatchedIngredient[];
   unknownIngredients: string[];
   completeness: DataCompleteness;
   npm: FoodNpmResult;

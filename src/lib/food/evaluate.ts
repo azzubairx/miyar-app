@@ -8,6 +8,8 @@ import { evaluateNpm } from './npm';
 import { matchFoodAdditives } from './match';
 import { isFiniteNumber } from '../units';
 import { normalizeText } from '../normalize';
+import type { AdditiveIndex, FoodIngredientIndex } from '../../database/coverage';
+import { IDENTIFIED_ADDITIVES, arabicQuantity } from '../arabic-count';
 
 function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -42,9 +44,11 @@ export function evaluateFood(
   product: FoodProductInput,
   foodAdditives: Parameters<typeof matchFoodAdditives>[1],
   kbVersion: string,
+  coverage?: AdditiveIndex,
+  foodIngredients?: FoodIngredientIndex,
 ): FoodEvaluationResult {
   const { npm, nutrients, notes } = evaluateNpm(product);
-  const match = matchFoodAdditives(product.ingredientsText, foodAdditives);
+  const match = matchFoodAdditives(product.ingredientsText, foodAdditives, coverage, foodIngredients);
   const completeness = completenessOf(product);
   const alerts: EvaluationAlert[] = [];
   const referenceIds = new Set<string>(npm.reference_ids);
@@ -117,6 +121,23 @@ export function evaluateFood(
     }
   }
 
+  const coverageAdditives = match.additives.filter((item) => !item.entry && item.reference);
+  if (coverageAdditives.length > 0) {
+    const names = coverageAdditives
+      .map((item) => item.reference?.name ?? item.raw)
+      .filter((name, index, all) => all.indexOf(name) === index);
+    alerts.push({
+      id: 'coverage-additives',
+      severity: 'info',
+      title_ar: 'إضافات معروفة دون بطاقة منسّقة',
+      message_ar: `${arabicQuantity(
+        coverageAdditives.length,
+        IDENTIFIED_ADDITIVES,
+      )}: ${names.slice(0, 8).join('، ')}${names.length > 8 ? '…' : ''}. الفهرس يثبت الاسم ورقم E والفئة، ولا يقدّم مدخولًا يوميًا أو حكمًا تنظيميًا.`,
+      reference_ids: ['REF-EU-1333-2008'],
+    });
+  }
+
   for (const note of notes) {
     alerts.push({
       id: `conversion-${note.slice(0, 12)}`,
@@ -159,12 +180,15 @@ export function evaluateFood(
     for (const ref of additive.entry?.scientific_assessment.flatMap((item) => item.reference_ids) ?? []) {
       referenceIds.add(ref);
     }
+    for (const ref of additive.reference?.reference_ids ?? []) {
+      referenceIds.add(ref);
+    }
   }
 
   const limitations = [
     ...npm.limitations_ar,
     'لا تحكم المنصة على سلامة المنتج ككل، ولا تحسب التعرض الفعلي للمضافات أو الملوثات.',
-    'قاعدة المعرفة تغطي 21 إضافًا غذائيًا فقط، وغياب الإضافة من القاعدة لا يعني أنها آمنة أو غير مسموحة.',
+    'البطاقات المنسّقة محدودة العدد. الفهرس التعريفي يغطي أسماء أوسع، لكنه يثبت الاسم والفئة أو رقم E فقط، ولا يمنح حكمًا تنظيميًا أو صحيًا. غياب مكوّن من الطبقتين لا يعني أنه آمن.',
     'لا تُستنتج الكميات من ترتيب المكونات؛ ترتيب المكونات لا يعطي تركيزًا رقميًا دقيقًا.',
     'المنصة لا تعوّض عن استشارة مختص التغذية أو الطبيب، ولا عن قراءة الملصق والتحذيرات الرسمية.',
   ];
@@ -175,15 +199,22 @@ export function evaluateFood(
     generated_at: new Date().toISOString(),
     kb_version: kbVersion,
     product,
-    ingredients: match.tokens.map((token, index) => ({
-      raw: token.raw,
-      normalized: normalizeText(token.raw),
-      matched: match.additives.some((a) => a.position === index),
-      suggestions: [],
-      position: index,
-      concentration_percent: token.concentration,
-    })),
+    ingredients: match.tokens.map((token, index) => {
+      const known = match.knownIngredients.find((item) => item.position === index);
+      return {
+        raw: token.raw,
+        normalized: normalizeText(token.raw),
+        matched:
+          match.additives.some((item) => item.position === index) ||
+          Boolean(known),
+        reference: known?.reference,
+        suggestions: [],
+        position: index,
+        concentration_percent: token.concentration,
+      };
+    }),
     additives: match.additives,
+    knownIngredients: match.knownIngredients,
     unknownIngredients: match.unknownIngredients,
     completeness,
     npm,

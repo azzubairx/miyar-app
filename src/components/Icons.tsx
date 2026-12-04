@@ -94,6 +94,15 @@ export function ArrowIcon({ size, ...props }: IconProps) {
   );
 }
 
+/** Back points to the right in a right-to-left interface. */
+export function BackIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
 export function ExternalIcon({ size, ...props }: IconProps) {
   return (
     <svg {...base(size)} {...props}>

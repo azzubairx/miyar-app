@@ -1,6 +1,7 @@
 import type { EvaluationResult } from '../../types';
 import {
   LABELLED_INGREDIENTS,
+  LISTED_INGREDIENTS,
   MATCHED_INGREDIENTS,
   PROHIBITED_INGREDIENTS,
   RESTRICTED_INGREDIENTS,
@@ -109,7 +110,7 @@ function cosmeticsVerdict(
   if (counts.prohibited > 0) {
     const names = result.ingredients
       .filter((item) => item.severity === 'regulatory')
-      .map((item) => item.entry?.name_ar ?? item.raw);
+      .map((item) => item.entry?.name_ar ?? item.reference?.name ?? item.raw);
     return {
       tone: 'danger',
       title_ar: 'مكوّن محظور في اللائحة',
@@ -151,13 +152,19 @@ function cosmeticsVerdict(
     };
   }
 
+  const listed = result.ingredients.filter((item) => item.reference?.status === 'listed').length;
   points.push(`${arabicQuantity(result.ingredients.length, MATCHED_INGREDIENTS)}.`);
+  if (listed > 0) {
+    points.push(
+      `${arabicQuantity(listed, LISTED_INGREDIENTS)}، والتركيز غير معلن فلا يمكن التحقق من الحد الأقصى.`,
+    );
+  }
   points.push('التركيز غير مذكور، لذلك لا تُحسب حدود التعرض.');
   return {
     tone: 'good',
     title_ar: 'لا إشارات في البيانات المطابقة',
     message_ar:
-      'لم يظهر مكوّن محظور أو مقيد أو واجب الوسم في القائمة المطابقة. هذه ملاحظة على البيانات، وليست شهادة سلامة لكل بشرة.',
+      'لم يظهر مكوّن محظور أو مقيد أو واجب الوسم في القائمة المطابقة. المكونات المدرجة في الملاحق المسموح بها لا تُعد إشارة، لكنها تخضع لحدود تركيز لم نتحقق منها. هذه ملاحظة على البيانات، وليست شهادة سلامة لكل بشرة.',
     points_ar: points,
   };
 }

@@ -128,8 +128,9 @@ export default function HistoryPage() {
                 >
                   <strong>{item.product_name || 'منتج بلا اسم'}</strong>
                   <small>
-                    {item.brand ? `${item.brand} · ` : ''}
-                    {new Date(item.created_at).toLocaleDateString('ar-LY')}
+                    {item.brand && <span dir="auto">{item.brand}</span>}
+                    {item.brand ? ' · ' : ''}
+                    <span dir="ltr">{new Date(item.created_at).toLocaleDateString('ar-LY')}</span>
                   </small>
                   <span>{item.summary_ar}</span>
                 </button>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BookIcon, ScanIcon, ShieldIcon } from './Icons';
 import { completeOnboarding } from '../lib/products/storage';
 
@@ -31,7 +32,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     onDone();
   };
 
-  return (
+  return createPortal(
     <div className="onboarding" role="dialog" aria-modal="true" aria-label="التعريف بالتطبيق">
       <div className="onboarding-card">
         <button type="button" className="onboarding-skip" onClick={finish}>
@@ -62,6 +63,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

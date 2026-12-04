@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CloseIcon, HistoryIcon, MenuIcon, ScanIcon, SettingsIcon, BookIcon } from './Icons';
+import {
+  BackIcon,
+  BookIcon,
+  CloseIcon,
+  HistoryIcon,
+  MenuIcon,
+  ScanIcon,
+  SettingsIcon,
+} from './Icons';
 import { meta } from '../database';
 import { runBackGuard } from '../lib/native-back';
+import { haptic, isAppShell, useShellMode } from '../lib/shell';
 
 const NAV = [
   { to: '/', label: 'مسح', end: true },
@@ -21,6 +30,24 @@ const BOTTOM_NAV = [
   { to: '/learn', label: 'تعلّم', icon: BookIcon },
   { to: '/settings', label: 'الإعدادات', icon: SettingsIcon },
 ];
+
+const APP_TITLES: Record<string, string> = {
+  '/': 'مِعيار',
+  '/result': 'نتيجة المنتج',
+  '/history': 'السجل',
+  '/settings': 'الإعدادات',
+  '/learn': 'عن مِعيار',
+  '/food': 'إدخال غذاء',
+  '/cosmetics': 'إدخال تجميل',
+  '/report': 'التقرير الكامل',
+  '/knowledge': 'قاعدة المعرفة',
+  '/methodology': 'المنهجية',
+  '/sources': 'المصادر',
+  '/about': 'عن المنصة',
+  '/changelog': 'سجل التغييرات',
+};
+
+const ROOT_ROUTES = new Set(['/', '/history', '/learn', '/settings']);
 
 function BrandMark() {
   return (
@@ -155,6 +182,77 @@ function Footer() {
   );
 }
 
+/**
+ * The in-app navigation bar: one title, a back control on nested screens, and a
+ * scan shortcut everywhere except the scan screen itself.
+ */
+function AppBar({ title, root }: { title: string; root: boolean }) {
+  const navigate = useNavigate();
+  const onScan = title === 'مِعيار';
+
+  return (
+    <header className="app-bar">
+      <div className="app-bar-inner">
+        {root ? (
+          <span className="app-bar-mark" aria-hidden="true">
+            <BrandMark />
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="app-bar-button"
+            aria-label="رجوع"
+            onClick={() => {
+              void haptic('tap');
+              if (window.history.length > 1) navigate(-1);
+              else navigate('/');
+            }}
+          >
+            <BackIcon size={22} />
+          </button>
+        )}
+        <h1 className="app-bar-title">{title}</h1>
+        {onScan ? (
+          <span className="app-bar-spacer" aria-hidden="true" />
+        ) : (
+          <Link
+            to="/"
+            className="app-bar-button"
+            aria-label="مسح منتج"
+            onClick={() => void haptic('tap')}
+          >
+            <ScanIcon size={21} />
+          </Link>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function AppTabs() {
+  return (
+    <nav className="app-tabs" aria-label="التنقل الرئيسي">
+      {BOTTOM_NAV.map((item) => {
+        const Icon = item.icon;
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) => (isActive ? 'app-tab is-active' : 'app-tab')}
+            onClick={() => void haptic('tap')}
+          >
+            <span className="app-tab-icon">
+              <Icon size={22} />
+            </span>
+            <span>{item.label}</span>
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+}
+
 function useAndroidBack() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -176,23 +274,53 @@ function useAndroidBack() {
 
 export default function Layout() {
   const location = useLocation();
+  const mode = useShellMode();
+  const shell = isAppShell(mode);
   useAndroidBack();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    document.documentElement.scrollTop = 0;
   }, [location.pathname]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('shell-mode', shell);
+    const theme = document.querySelector('meta[name="theme-color"]');
+    if (theme) theme.setAttribute('content', shell ? '#f6f1e7' : '#123c36');
+    return () => document.documentElement.classList.remove('shell-mode');
+  }, [shell]);
+
+  if (!shell) {
+    return (
+      <div className="app-shell">
+        <a className="skip-link" href="#main">
+          تجاوز إلى المحتوى
+        </a>
+        <Header />
+        <main id="main" className="site-main">
+          <Outlet />
+        </main>
+        <Footer />
+        <BottomNav />
+      </div>
+    );
+  }
+
+  const title = APP_TITLES[location.pathname] ?? 'مِعيار';
+  const root = ROOT_ROUTES.has(location.pathname);
+
   return (
-    <div className="app-shell">
+    <div className="app-shell is-app">
       <a className="skip-link" href="#main">
         تجاوز إلى المحتوى
       </a>
-      <Header />
-      <main id="main" className="site-main">
-        <Outlet />
+      <AppBar title={title} root={root} />
+      <main id="main" className="app-main">
+        <div className="screen" key={location.pathname}>
+          <Outlet />
+        </div>
       </main>
-      <Footer />
-      <BottomNav />
+      <AppTabs />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { Callout, SectionHeading } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { foodAdditives, meta } from '../database';
 import { evaluateFood } from '../lib/food/evaluate';
+import { loadCoverageIndexes } from '../database/coverage-load';
 import type { FoodProductInput } from '../types';
 import type { BarcodeImportResult } from '../lib/barcode';
 
@@ -138,7 +139,7 @@ export default function FoodPage() {
     setError('');
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) {
       setError('أدخل اسم المنتج على الأقل، حتى يمكن حفظ التقرير وربطه بالمنتج الصحيح.');
@@ -167,7 +168,14 @@ export default function FoodPage() {
         fruit_veg_nuts_percent: toNumberOrNull(nutrition.fruit_veg_nuts_percent),
       },
     };
-    const result = evaluateFood(product, foodAdditives, meta.version);
+    const coverage = await loadCoverageIndexes().catch(() => undefined);
+    const result = evaluateFood(
+      product,
+      foodAdditives,
+      meta.version,
+      coverage?.additives,
+      coverage?.foodIngredients,
+    );
     setResult(result);
     navigate('/report');
   };

@@ -168,7 +168,112 @@ if (manifest.counts?.references !== references.length) {
   fail('manifest.json: عدد المراجع غير متسق');
 }
 
-if (meta.version !== '1.0.0') warnings.push(`نسخة قاعدة المعرفة ${meta.version}`);
+// ---------------------------------------------------------------------------
+// Coverage index: a separate artifact with a separate contract. It may be
+// large, but every row must be well formed and its status must be known.
+// ---------------------------------------------------------------------------
+const ingredientIndex = readJson('src/database/generated/ingredients-index.json') as {
+  count: number;
+  statuses: string[];
+  functions: string[];
+  entries: Array<[string, string, number[], number, string, string]>;
+};
+const additiveIndex = readJson('src/database/generated/additives-index.json') as {
+  count: number;
+  classes: string[];
+  entries: Array<[string, string, string, string, number[], number | null, number | null, number, number, number]>;
+};
+const foodIngredientIndex = readJson('src/database/generated/food-ingredients-index.json') as {
+  count: number;
+  entries: Array<[string, string, string, number, number]>;
+};
+const indexManifest = readJson('src/database/generated/index-manifest.json') as {
+  ingredients?: { count?: number; checksum?: string };
+  additives?: { count?: number; checksum?: string };
+  foodIngredients?: { count?: number; checksum?: string };
+};
+
+const coverageStatuses = new Set([
+  'prohibited',
+  'restricted',
+  'conditional',
+  'not_authorised',
+  'listed',
+  'unlisted',
+]);
+
+if (ingredientIndex.count !== ingredientIndex.entries.length) {
+  fail(`ingredients-index: العدد المعلن ${ingredientIndex.count} لا يطابق ${ingredientIndex.entries.length}`);
+}
+if (ingredientIndex.count !== Number(meta.ingredient_index_count ?? 0)) {
+  fail(`ingredients-index: العدد ${ingredientIndex.count} لا يطابق meta`);
+}
+if (additiveIndex.count !== additiveIndex.entries.length) {
+  fail(`additives-index: العدد المعلن ${additiveIndex.count} لا يطابق ${additiveIndex.entries.length}`);
+}
+if (additiveIndex.count !== Number(meta.additive_index_count ?? 0)) {
+  fail(`additives-index: العدد ${additiveIndex.count} لا يطابق meta`);
+}
+if (foodIngredientIndex.count !== foodIngredientIndex.entries.length) {
+  fail(
+    `food-ingredients-index: العدد المعلن ${foodIngredientIndex.count} لا يطابق ${foodIngredientIndex.entries.length}`,
+  );
+}
+if (foodIngredientIndex.count !== Number(meta.food_ingredient_index_count ?? 0)) {
+  fail(`food-ingredients-index: العدد ${foodIngredientIndex.count} لا يطابق meta`);
+}
+
+for (const [key, name, functions, statusIndex, annex] of ingredientIndex.entries) {
+  if (typeof key !== 'string' || key.trim() === '') fail('ingredients-index: مفتاح فارغ');
+  if (typeof name !== 'string' || name.trim() === '') fail(`ingredients-index: اسم فارغ للمفتاح ${key}`);
+  if (!Array.isArray(functions) || functions.some((value) => !Number.isInteger(value))) {
+    fail(`ingredients-index: وظائف غير صالحة للمفتاح ${key}`);
+  }
+  if (!Number.isInteger(statusIndex) || !coverageStatuses.has(ingredientIndex.statuses[statusIndex])) {
+    fail(`ingredients-index: حالة غير معروفة للمفتاح ${key}`);
+  }
+  if (ingredientIndex.statuses[statusIndex] === 'prohibited' && !annex) {
+    fail(`ingredients-index: مادة محظورة بلا رقم ملحق ${key}`);
+  }
+}
+
+for (const [key, label, nameEn, , , adi, risk, aboveAdi, vegan, vegetarian] of additiveIndex.entries) {
+  if (!/^e\d{3,4}[a-z]*$/i.test(key)) fail(`additives-index: مفتاح غير صالح ${key}`);
+  if (typeof label !== 'string' || !/^E\s?\d/i.test(label)) fail(`additives-index: وسم غير صالح ${label}`);
+  if (typeof nameEn !== 'string' || nameEn.trim() === '') fail(`additives-index: اسم فارغ ${key}`);
+  if (adi !== null && (!Number.isFinite(adi) || adi < 0)) fail(`additives-index: ADI غير صالح ${key}`);
+  if (risk !== null && ![0, 1, 2].includes(risk)) fail(`additives-index: تصنيف تعرض غير صالح ${key}`);
+  if (![0, 1].includes(aboveAdi)) fail(`additives-index: إشارة تجاوز غير صالحة ${key}`);
+  for (const value of [vegan, vegetarian]) {
+    if (![0, 1, 2, 3].includes(value)) fail(`additives-index: قيمة نباتية غير صالحة ${key}`);
+  }
+}
+
+for (const [key, nameEn, nameAr, vegan, vegetarian] of foodIngredientIndex.entries) {
+  if (typeof key !== 'string' || !/^[a-z]{2}:/.test(key)) {
+    fail(`food-ingredients-index: مفتاح غير صالح ${key}`);
+  }
+  if (!nameEn && !nameAr) fail(`food-ingredients-index: اسم فارغ ${key}`);
+  for (const value of [vegan, vegetarian]) {
+    if (![0, 1, 2, 3].includes(value)) {
+      fail(`food-ingredients-index: قيمة نباتية غير صالحة ${key}`);
+    }
+  }
+}
+
+const indexChecksum = (value: unknown) =>
+  `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+if (indexManifest.ingredients?.checksum !== indexChecksum(ingredientIndex)) {
+  fail('index-manifest: بصمة فهرس المكونات لا تطابق الملف');
+}
+if (indexManifest.additives?.checksum !== indexChecksum(additiveIndex)) {
+  fail('index-manifest: بصمة فهرس الإضافات لا تطابق الملف');
+}
+if (indexManifest.foodIngredients?.checksum !== indexChecksum(foodIngredientIndex)) {
+  fail('index-manifest: بصمة فهرس المكونات الغذائية لا تطابق الملف');
+}
+
+if (meta.version !== '1.2.0') warnings.push(`نسخة قاعدة المعرفة ${meta.version}`);
 
 if (warnings.length > 0) {
   console.log(`تحذيرات (${warnings.length}):`);
@@ -183,6 +288,9 @@ if (errors.length > 0) {
 
 console.log('✓ التحقق من قاعدة المعرفة ناجح');
 console.log(`  المراجع: ${references.length}`);
-console.log(`  الإضافات الغذائية: ${food.length}`);
-console.log(`  المكونات التجميلية: ${cosmetics.length}`);
+console.log(`  الإضافات المنسّقة: ${food.length}`);
+console.log(`  المكونات المنسّقة: ${cosmetics.length}`);
+console.log(`  فهرس الإضافات: ${additiveIndex.count}`);
+console.log(`  فهرس المكونات: ${ingredientIndex.count}`);
+console.log(`  فهرس المكونات الغذائية: ${foodIngredientIndex.count}`);
 console.log(`  النسخة: ${meta.version}`);

@@ -1,10 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookIcon, ExternalIcon, SearchIcon } from '../components/Icons';
 import { Badge, EmptyState, ExternalLink, SectionHeading } from '../components/ui';
 import { cosmeticIngredients, foodAdditives, getReferences, meta } from '../database';
-import { normalizeText } from '../lib/normalize';
-import type { CosmeticIngredient, FoodAdditive, KnowledgeEntry, Limit } from '../types';
+import { loadCoverageIndexes } from '../database/coverage-load';
+import type { AdditiveIndexEntry, CoverageIndexes } from '../database/coverage';
+import { foodCoverageReference } from '../database/food-coverage';
+import { normalizeText, canonicalENumber } from '../lib/normalize';
+import type {
+  CosmeticIngredient,
+  CoverageReference,
+  FoodAdditive,
+  KnowledgeEntry,
+  Limit,
+} from '../types';
 
 type Tab = 'all' | 'food' | 'cosmetics';
 
@@ -196,6 +205,69 @@ function EntryCard({ entry }: { entry: KnowledgeEntry }) {
   );
 }
 
+function CoverageCard({ reference }: { reference: CoverageReference }) {
+  const additive = reference as Partial<AdditiveIndexEntry>;
+  const alerting =
+    additive.above_adi === true || additive.overexposure === 'high';
+  const tone =
+    reference.status === 'prohibited'
+      ? 'clay'
+      : reference.status === 'restricted' ||
+          reference.status === 'conditional' ||
+          reference.status === 'not_authorised' ||
+          alerting
+        ? 'amber'
+        : 'neutral';
+
+  return (
+    <details className="kb-card">
+      <summary>
+        <div className="kb-card-main">
+          <div className="kb-card-title">
+            {reference.label && <span className="kb-code">{reference.label}</span>}
+            <h3>{reference.name}</h3>
+            {additive.name_en && (
+              <span className="kb-en" dir="ltr">
+                {additive.name_en}
+              </span>
+            )}
+          </div>
+          <div className="kb-card-meta">
+            <Badge tone={tone}>{reference.status_label_ar}</Badge>
+            {reference.annex && <span className="kb-category">الملحق {reference.annex}</span>}
+          </div>
+        </div>
+        <span className="kb-toggle" aria-hidden="true">
+          +
+        </span>
+      </summary>
+
+      <div className="kb-body">
+        <div className="kb-facts">
+          <div>
+            <span>الوظيفة</span>
+            <strong>{reference.functions_ar.join('، ') || 'غير محددة في الفهرس'}</strong>
+          </div>
+          {typeof additive.adi === 'number' && (
+            <div>
+              <span>المدخول اليومي المقبول</span>
+              <strong>{additive.adi} ملغم/كغم من وزن الجسم يوميًا</strong>
+            </div>
+          )}
+        </div>
+        <div className="kb-block">
+          <h4>ما يقوله الفهرس</h4>
+          <p>{reference.note_ar}</p>
+          <p className="kb-muted">
+            بيانات تعريفية من فهرس التغطية. الاسم والفئة والملحق أو رقم E فقط، وليست بطاقة منسّقة
+            ولا حكمًا تنظيميًا.
+          </p>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 export default function KnowledgeBasePage() {
   const [searchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') ?? '';
@@ -236,6 +308,87 @@ export default function KnowledgeBasePage() {
       return haystack.includes(normalized);
     });
   }, [allEntries, tab, category, query]);
+
+  const [coverage, setCoverage] = useState<CoverageIndexes | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadCoverageIndexes()
+      .then((value) => {
+        if (alive) setCoverage(value);
+      })
+      .catch(() => {
+        // The curated knowledge base stays usable if the index fails to load.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const coverageResults = useMemo<CoverageReference[]>(() => {
+    const normalized = normalizeText(query);
+    if (!coverage || normalized.length < 2) return [];
+
+    // A curated card wins. Repeating the same substance from the index would
+    // suggest two different records and two different levels of confidence.
+    const curatedAdditives = new Set(
+      foodAdditives.map((entry) => canonicalENumber(entry.e_number)),
+    );
+    const curatedCosmetics = new Set(
+      cosmeticIngredients.map((entry) => normalizeText(entry.inci_name)),
+    );
+
+    const out: CoverageReference[] = [];
+    const seen = new Set<string>();
+    const push = (reference: CoverageReference, key: string) => {
+      if (out.length >= 24 || seen.has(key)) return;
+      seen.add(key);
+      out.push(reference);
+    };
+
+    if (tab !== 'cosmetics' && coverage.additives) {
+      for (const entry of coverage.additives.byKey.values()) {
+        if (out.length >= 24) break;
+        if (curatedAdditives.has(entry.key)) continue;
+        const haystack = normalizeText(
+          [entry.label, entry.name, entry.name_en, entry.key, ...entry.classes_ar].join(' '),
+        );
+        if (haystack.includes(normalized)) push(entry, `additive:${entry.key}`);
+      }
+    }
+
+    if (tab !== 'food' && coverage.ingredients) {
+      const ingredientIndex = coverage.ingredients;
+      const aliasKey = ingredientIndex.aliases.get(normalized);
+      if (aliasKey) {
+        const aliasHit = ingredientIndex.byKey.get(aliasKey);
+        if (aliasHit && !curatedCosmetics.has(normalizeText(aliasHit.name))) {
+          push(aliasHit, `ingredient:${aliasHit.key}`);
+        }
+      }
+      const first = normalized.split(' ')[0] ?? '';
+      const bucket = ingredientIndex.byToken.get(first) ?? [];
+      for (const entry of bucket) {
+        if (out.length >= 24) break;
+        if (curatedCosmetics.has(normalizeText(entry.name))) continue;
+        if (normalizeText(entry.name).includes(normalized)) {
+          push(entry, `ingredient:${entry.key}`);
+        }
+      }
+    }
+
+    if (tab !== 'cosmetics' && coverage.foodIngredients) {
+      for (const entry of coverage.foodIngredients.byName.values()) {
+        if (out.length >= 24) break;
+        const haystack = normalizeText([entry.name_en, entry.name_ar, entry.key].join(' '));
+        if (haystack.includes(normalized)) {
+          push(foodCoverageReference(entry), `food:${entry.key}`);
+        }
+      }
+    }
+
+    return out;
+  }, [coverage, query, tab]);
 
   return (
     <div className="page">
@@ -303,18 +456,48 @@ export default function KnowledgeBasePage() {
       </div>
 
       {results.length === 0 ? (
-        <EmptyState title="لا توجد نتائج مطابقة">
-          <p>
-            جرّب اسمًا آخر أو رقم E أو اسم INCI. إذا لم تجد المادة، فهي خارج تغطية قاعدة المعرفة،
-            ولا تصدر المنصة حكمًا عليها.
+        coverageResults.length > 0 ? (
+          <p className="kb-muted kb-empty-note">
+            لا توجد بطاقة منسّقة لهذا الاسم. النتائج أدناه من فهرس التغطية، وهي تعريفية فقط.
           </p>
-        </EmptyState>
+        ) : (
+          <EmptyState title="لا توجد نتائج مطابقة">
+            <p>
+              جرّب اسمًا آخر أو رقم E أو اسم INCI. إذا لم تجد المادة، فهي خارج تغطية قاعدة المعرفة،
+              ولا تصدر المنصة حكمًا عليها.
+            </p>
+          </EmptyState>
+        )
       ) : (
         <div className="kb-list">
           {results.map((entry) => (
             <EntryCard entry={entry} key={entry.id} />
           ))}
         </div>
+      )}
+
+      {query.trim().length >= 2 && (coverageResults.length > 0 || results.length === 0) && (
+        <section className="kb-coverage">
+          <SectionHeading
+            eyebrow="COVERAGE INDEX"
+            title="نتائج من فهرس التغطية"
+            lead="أسماء يعرفها الفهرس التعريفي دون بطاقة منسّقة. تُعرض للتعريف فقط، ولا تصدر المنصة عليها حكم سلامة."
+          />
+          {coverage === null ? (
+            <p className="muted">جارٍ تحميل فهرس التغطية…</p>
+          ) : coverageResults.length === 0 ? (
+            <p className="muted">لا يظهر هذا الاسم في فهرس التغطية أيضًا.</p>
+          ) : (
+            <div className="kb-list">
+              {coverageResults.map((reference, index) => (
+                <CoverageCard
+                  reference={reference}
+                  key={`${reference.label ?? reference.name}-${index}`}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       <SectionHeading

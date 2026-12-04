@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CloseIcon, FlashIcon, FocusIcon, ScanIcon, SwitchCameraIcon } from './Icons';
 import CameraStageFocus from './CameraStageFocus';
 import { useCamera } from '../lib/imaging/useCamera';
@@ -149,7 +150,7 @@ export default function BarcodeScanner({
     window.setTimeout(() => setFocusNote(''), 3500);
   };
 
-  return (
+  return createPortal(
     <div className="camera-panel barcode-scanner" role="dialog" aria-modal="true" aria-label="ماسح الباركود">
       <div className="camera-head">
         <div>
@@ -241,6 +242,7 @@ export default function BarcodeScanner({
         </button>
         <span className="camera-privacy">المسح يجري على جهازك، دون رفع الصور.</span>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

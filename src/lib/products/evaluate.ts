@@ -7,6 +7,7 @@ import type {
   FoodProductInput,
 } from '../../types';
 import type { ProductRecord } from './types';
+import type { CoverageIndexes } from '../../database/coverage';
 
 const COSMETIC_TYPE_RULES: Array<[string[], string]> = [
   [['shampoo'], 'shampoo'],
@@ -70,12 +71,26 @@ export function buildCosmeticsInput(record: ProductRecord): CosmeticsProductInpu
 }
 
 /** Evaluates a stored product with the bundled engines. Null for unsupported kinds. */
-export function evaluateProductRecord(record: ProductRecord): EvaluationResult | null {
+export function evaluateProductRecord(
+  record: ProductRecord,
+  coverage?: CoverageIndexes,
+): EvaluationResult | null {
   if (record.kind === 'food') {
-    return evaluateFood(buildFoodInput(record), foodAdditives, meta.version);
+    return evaluateFood(
+      buildFoodInput(record),
+      foodAdditives,
+      meta.version,
+      coverage?.additives,
+      coverage?.foodIngredients,
+    );
   }
   if (record.kind === 'cosmetics') {
-    return evaluateCosmetics(buildCosmeticsInput(record), cosmeticIngredients, meta.version);
+    return evaluateCosmetics(
+      buildCosmeticsInput(record),
+      cosmeticIngredients,
+      meta.version,
+      coverage?.ingredients,
+    );
   }
   return null;
 }

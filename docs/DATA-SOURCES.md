@@ -147,6 +147,8 @@ OCR والباركود ليسا مصدر بيانات علمية، بل وسيل
 | `sccs` | SCCS (EU) | قرار 2011/833/EU | `verified` | الإنتاج — 54 رأيًا |
 | `fda-cosmetics` | FDA | عمل حكومي أمريكي مع استثناءات | `verified` | قاعدة البيانات — 10 مداخل بحالة `machine_checked` (لا تدخل اللقطة حتى المراجعة) |
 | `open-food-facts` | Open Food Facts | ODbL 1.0 + CC BY-SA 4.0 | `verified` | عند الطلب — واجهة الباركود v3 فقط، بلا نسخ مجمّع |
+| `off-additives-taxonomy` | Open Food Facts | ODbL 1.0 | `verified` | فهرس تغطية — 729 رقم E بفئاته واسمه العربي وقيم ADI وتنبيه التعرض حيث سُجلت |
+| `off-ingredients-taxonomy` | Open Food Facts | ODbL 1.0 | `verified` | فهرس تغطية — 5,977 اسم مكوّن غذائي مع الاسم العربي ووسم نباتي حيث توفر |
 | `open-beauty-facts` | Open Beauty Facts | ODbL 1.0 + CC BY-SA 4.0 | `verified` | عند الطلب — واجهة الباركود v3 فقط، بلا نسخ مجمّع |
 | `efsa-openfoodtox` | EFSA | CC BY-ND 4.0 | `needs_review` | staging فقط — 15,333 صفًا (إصدار 3.0) |
 | `jecfa` | WHO/FAO | CC BY-NC-SA 3.0 IGO | `needs_review` | staging فقط — 6,552 فهرس تقييم (تجميعة CC BY من بوابة JECFA) |

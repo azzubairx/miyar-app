@@ -9,6 +9,7 @@ import { Callout, SectionHeading } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { cosmeticIngredients, meta } from '../database';
 import { evaluateCosmetics } from '../lib/cosmetics/evaluate';
+import { loadCoverageIndexes } from '../database/coverage-load';
 import { splitIngredientList } from '../lib/normalize';
 import type { CosmeticsProductInput } from '../types';
 import type { BarcodeImportResult } from '../lib/barcode';
@@ -86,7 +87,7 @@ export default function CosmeticsPage() {
     setError('');
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) {
       setError('أدخل اسم المنتج على الأقل.');
@@ -120,7 +121,13 @@ export default function CosmeticsPage() {
       concentrations: numericConcentrations,
       warnings: warnings.trim(),
     };
-    const result = evaluateCosmetics(product, cosmeticIngredients, meta.version);
+    const coverage = await loadCoverageIndexes().catch(() => undefined);
+    const result = evaluateCosmetics(
+      product,
+      cosmeticIngredients,
+      meta.version,
+      coverage?.ingredients,
+    );
     setResult(result);
     navigate('/report');
   };

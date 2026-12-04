@@ -3,7 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import BarcodeScanner from '../components/BarcodeScanner';
 import InstallBanner from '../components/InstallBanner';
 import Onboarding from '../components/Onboarding';
-import { CameraIcon, ScanIcon } from '../components/Icons';
+import Sheet from '../components/Sheet';
+import {
+  AlertIcon,
+  CameraIcon,
+  FlaskIcon,
+  LeafIcon,
+  ScanIcon,
+} from '../components/Icons';
 import { useApp } from '../context/AppContext';
 import { normalizeGtin } from '../lib/products/gtin';
 import { lookupProduct } from '../lib/products/providers/openfacts';
@@ -20,6 +27,9 @@ import {
 } from '../lib/products/storage';
 import type { ProductLookup, ProductRecord } from '../lib/products/types';
 import { pushBackGuard } from '../lib/native-back';
+import { loadCoverageIndexes } from '../database/coverage-load';
+import type { CoverageIndexes } from '../database/coverage';
+import { haptic, isAppShell, useShellMode } from '../lib/shell';
 
 type Phase = 'idle' | 'fetching' | 'evaluating' | 'error';
 
@@ -38,6 +48,7 @@ function lookupError(lookup: Extract<ProductLookup, { kind: 'error' }>): string 
 
 export default function ScanPage() {
   const navigate = useNavigate();
+  const shell = isAppShell(useShellMode());
   const { setResult } = useApp();
   const [showIntro, setShowIntro] = useState(() => !hasCompletedOnboarding());
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -50,7 +61,20 @@ export default function ScanPage() {
   const [recent, setRecent] = useState<ProductRecord[]>([]);
   const [external, setExternal] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
+  const coverageRef = useRef<CoverageIndexes | null>(null);
   const mountedRef = useRef(true);
+
+  const ensureCoverage = async (): Promise<CoverageIndexes | undefined> => {
+    if (coverageRef.current) return coverageRef.current;
+    try {
+      coverageRef.current = await loadCoverageIndexes();
+      return coverageRef.current;
+    } catch {
+      // The curated layer still works when the index asset is unavailable.
+      coverageRef.current = {};
+      return coverageRef.current;
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -84,11 +108,13 @@ export default function ScanPage() {
   const fail = (text: string) => {
     setPhase('error');
     setMessage(text);
+    void haptic('warning');
   };
 
   const finishEvaluation = async (record: ProductRecord) => {
     if (record.kind === 'other' || record.kind === 'petfood') {
       saveLastRecord(record);
+      void haptic('select');
       navigate('/result');
       return;
     }
@@ -96,12 +122,14 @@ export default function ScanPage() {
       setPending(record);
       setPhase('idle');
       setMessage('');
+      void haptic('select');
       return;
     }
 
     setPhase('evaluating');
-    setMessage('نقيّم المكونات بقاعدة المعرفة المحلية...');
-    const result = evaluateProductRecord(record);
+    setMessage('نطابق المكونات مع فهرس قاعدة المعرفة...');
+    const coverage = await ensureCoverage();
+    const result = evaluateProductRecord(record, coverage);
     if (!result) {
       fail('تعذّر تقييم هذا النوع من المنتجات.');
       return;
@@ -111,6 +139,7 @@ export default function ScanPage() {
     await putEvaluation(result, withEvaluation.gtin);
     saveLastRecord(withEvaluation);
     setResult(result);
+    void haptic('success');
     navigate('/result');
   };
 
@@ -176,6 +205,7 @@ export default function ScanPage() {
     const record: ProductRecord = { ...pending, foodType };
     void putProduct(record);
     setPending(null);
+    void haptic('select');
     void finishEvaluation(record);
   };
 
@@ -187,126 +217,114 @@ export default function ScanPage() {
   };
 
   const openScanner = () => {
+    void haptic('tap');
     setPhase('idle');
     setMessage('');
     setScannerOpen(true);
   };
 
+  const openManual = () => {
+    void haptic('tap');
+    setPhase('idle');
+    setMessage('');
+    setManualOpen(true);
+  };
+
+  const busy = phase === 'fetching' || phase === 'evaluating';
+
   return (
-    <div className="page scan-page">
+    <div className={`page scan-page${shell ? ' scan-page-app' : ''}`}>
       {showIntro && <Onboarding onDone={() => setShowIntro(false)} />}
 
       <section className="scan-hero">
-        <span className="scan-eyebrow">مِعيار · مسح وتقييم</span>
-        <h1>امسح باركود المنتج</h1>
+        <span className="scan-eyebrow">{shell ? 'مِعيار' : 'مِعيار · مسح وتقييم'}</span>
+        <h1>{shell ? 'ما هذا المنتج؟' : 'امسح باركود المنتج'}</h1>
         <p>
-          نقرأ الملصق، نطابق المكونات مع قاعدة معيار، ونعرض إشارات واضحة في ثوان. لا حاجة لاختيار غذاء أو تجميل.
+          {shell
+            ? 'امسح الباركود، ونقرأ الملصق ونعرض إشارات واضحة في ثوان.'
+            : 'نقرأ الملصق، نطابق المكونات مع قاعدة معيار، ونعرض إشارات واضحة في ثوان. لا حاجة لاختيار غذاء أو تجميل.'}
         </p>
-        <button type="button" className="scan-main-button" onClick={openScanner}>
-          <ScanIcon size={30} />
-          <span>امسح باركود المنتج</span>
-        </button>
-        <div className="scan-secondary">
-          <button type="button" className="button button-ghost" onClick={() => setManualOpen((value) => !value)}>
-            <CameraIcon size={18} /> إدخال الرقم يدويًا
-          </button>
-          <Link to="/food" className="text-link">
-            إدخال بيانات غذاء
-          </Link>
-          <Link to="/cosmetics" className="text-link">
-            إدخال بيانات تجميل
-          </Link>
-        </div>
       </section>
 
-      {manualOpen && (
-        <form
-          className="scan-manual"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleCode(manual);
-          }}
-        >
-          <label htmlFor="manual-barcode">رقم الباركود</label>
-          <div className="scan-manual-row">
-            <input
-              id="manual-barcode"
-              inputMode="numeric"
-              autoComplete="off"
-              value={manual}
-              onChange={(event) => setManual(event.target.value)}
-              placeholder="مثال: 3017620422003"
-            />
-            <button type="submit" className="button button-primary">
-              ابحث
+      {!busy && (
+        <>
+          <button type="button" className="scan-main-button" onClick={openScanner}>
+            <span className="scan-frame" aria-hidden="true">
+              <span className="scan-corner is-tr" />
+              <span className="scan-corner is-tl" />
+              <span className="scan-corner is-br" />
+              <span className="scan-corner is-bl" />
+              <ScanIcon size={44} />
+            </span>
+            <span className="scan-main-label">امسح الباركود</span>
+            <span className="scan-main-hint">تفتح الكاميرا مباشرة، دون خطوات إضافية</span>
+          </button>
+
+          <div className="scan-quick">
+            <button type="button" className="scan-quick-tile" onClick={openManual}>
+              <CameraIcon size={20} />
+              <span>إدخال يدوي</span>
             </button>
+            <Link to="/food" className="scan-quick-tile" onClick={() => void haptic('tap')}>
+              <LeafIcon size={20} />
+              <span>بيانات غذاء</span>
+            </Link>
+            <Link to="/cosmetics" className="scan-quick-tile" onClick={() => void haptic('tap')}>
+              <FlaskIcon size={20} />
+              <span>بيانات تجميل</span>
+            </Link>
           </div>
-          <p className="field-hint">
-            يقبل EAN-13 وEAN-8 وUPC-A وUPC-E وGTIN-14. نتحقق من رقم التحقق قبل البحث.
-          </p>
-        </form>
+        </>
       )}
 
-      {phase !== 'idle' && (
+      {busy && (
         <section className="scan-progress" aria-live="polite">
           <div className="scan-progress-head">
-            <span className={`spinner ${phase === 'error' ? 'is-error' : ''}`} aria-hidden="true" />
-            <strong>{phase === 'error' ? 'تعذّر إكمال المسح' : 'جارٍ العمل'}</strong>
+            <span className="spinner" aria-hidden="true" />
+            <strong>{phase === 'fetching' ? 'نجلب بيانات المنتج' : 'نقيّم المكونات'}</strong>
           </div>
           <ol className="scan-steps">
-            <li className={phase === 'fetching' ? 'is-current' : 'is-done'}>التحقق من رقم الباركود</li>
-            <li className={phase === 'fetching' ? 'is-current' : phase === 'evaluating' ? 'is-done' : ''}>
-              جلب بيانات المنتج
-            </li>
+            <li className="is-done">التحقق من رقم الباركود</li>
+            <li className={phase === 'fetching' ? 'is-current' : 'is-done'}>جلب بيانات المنتج</li>
             <li className={phase === 'evaluating' ? 'is-current' : ''}>تقييم المكونات</li>
           </ol>
           <p className="scan-message">{message}</p>
-          {phase === 'error' ? (
-            <div className="scan-error-actions">
-              <button type="button" className="button button-primary" onClick={openScanner}>
-                إعادة المسح
-              </button>
-              <button type="button" className="button button-ghost" onClick={() => setManualOpen(true)}>
-                إدخال الرقم يدويًا
-              </button>
-              {retryAfter > 0 && <span className="muted">يمكنك المحاولة بعد {retryAfter} ثانية.</span>}
-            </div>
-          ) : null}
-          {phase === 'error' ? (
-            <p className="scan-error-manual">
-              أو أدخل البيانات بنفسك:{' '}
-              <Link to="/food" className="text-link">
-                منتج غذائي
-              </Link>
-              <span aria-hidden="true"> · </span>
-              <Link to="/cosmetics" className="text-link">
-                مستحضر تجميلي
-              </Link>
-            </p>
-          ) : (
-            <button type="button" className="text-button" onClick={cancel}>
-              إلغاء
-            </button>
-          )}
+          <button type="button" className="text-button" onClick={cancel}>
+            إلغاء
+          </button>
         </section>
       )}
 
-      {pending && (
-        <section className="scan-question" aria-live="polite">
-          <h2>سؤال واحد للتقييم</h2>
-          <p>هل هذا المنتج مشروب؟ يؤثر ذلك في أساس القيم الغذائية ونموذج التقييم.</p>
-          <div className="scan-question-actions">
-            <button type="button" className="button button-primary" onClick={() => answerFoodType('drink')}>
-              نعم، مشروب
-            </button>
-            <button type="button" className="button button-ghost" onClick={() => answerFoodType('food')}>
-              لا، طعام صلب
-            </button>
+      {phase === 'error' && (
+        <section className="scan-error" role="alert">
+          <span className="scan-error-icon" aria-hidden="true">
+            <AlertIcon size={22} />
+          </span>
+          <div className="scan-error-body">
+            <strong>تعذّر إكمال المسح</strong>
+            <p>{message}</p>
           </div>
+          <div className="scan-error-actions">
+            <button type="button" className="button button-primary" onClick={openScanner}>
+              إعادة المسح
+            </button>
+            <button type="button" className="button button-ghost" onClick={openManual}>
+              إدخال الرقم يدويًا
+            </button>
+            {retryAfter > 0 && <span className="muted">يمكنك المحاولة بعد {retryAfter} ثانية.</span>}
+          </div>
+          <p className="scan-error-manual">
+            أو أدخل البيانات بنفسك:{' '}
+            <Link to="/food" className="text-link">
+              منتج غذائي
+            </Link>
+            <span aria-hidden="true"> · </span>
+            <Link to="/cosmetics" className="text-link">
+              مستحضر تجميلي
+            </Link>
+          </p>
         </section>
       )}
-
-      <InstallBanner />
 
       {recent.length > 0 && (
         <section className="scan-recent">
@@ -319,7 +337,11 @@ export default function ScanPage() {
           <ul className="recent-list">
             {recent.map((item) => (
               <li key={item.gtin}>
-                <Link to="/history" className="recent-item">
+                <button
+                  type="button"
+                  className="recent-item"
+                  onClick={() => void handleCode(item.gtin)}
+                >
                   {item.imageFrontUrl ? (
                     <img src={item.imageFrontUrl} alt="" loading="lazy" />
                   ) : (
@@ -331,10 +353,20 @@ export default function ScanPage() {
                     <strong>{item.name || 'منتج بلا اسم'}</strong>
                     <small>{item.brand || item.source.replace(/_/g, ' ')}</small>
                   </span>
-                </Link>
+                </button>
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {shell && recent.length === 0 && (
+        <section className="scan-first">
+          <h2>ماذا يقرأ مِعيار؟</h2>
+          <p>
+            في الغذاء: المكونات والإضافات والقيم الغذائية. في التجميل: قائمة INCI والحدود التنظيمية
+            والمواد المحظورة. النتيجة إشارات واضحة، لا درجة واحدة.
+          </p>
         </section>
       )}
 
@@ -349,6 +381,63 @@ export default function ScanPage() {
           بيانات المنتجات من Open Food Facts وOpen Beauty Facts تحت رخصة ODbL. الصور تحت CC BY-SA.
         </p>
       </section>
+
+      <div className="scan-note-app">
+        <Link to="/methodology" className="scan-note-link">
+          كيف نقيّم؟
+        </Link>
+        <Link to="/sources" className="scan-note-link">
+          المصادر
+        </Link>
+      </div>
+
+      <InstallBanner />
+
+      <Sheet open={manualOpen} title="إدخال الباركود يدويًا" onClose={() => setManualOpen(false)}>
+        <form
+          className="sheet-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setManualOpen(false);
+            void handleCode(manual);
+          }}
+        >
+          <label htmlFor="manual-barcode">رقم الباركود</label>
+          <input
+            id="manual-barcode"
+            inputMode="numeric"
+            autoComplete="off"
+            dir="ltr"
+            value={manual}
+            onChange={(event) => setManual(event.target.value)}
+            placeholder="3017620422003"
+          />
+          <p className="field-hint">
+            يقبل EAN-13 وEAN-8 وUPC-A وUPC-E وGTIN-14. نتحقق من رقم التحقق قبل البحث.
+          </p>
+          <button type="submit" className="button button-primary button-block">
+            ابحث عن المنتج
+          </button>
+        </form>
+      </Sheet>
+
+      <Sheet
+        open={pending !== null}
+        title="سؤال واحد للتقييم"
+        onClose={() => setPending(null)}
+      >
+        <p className="sheet-lead">
+          هل هذا المنتج مشروب؟ يؤثر ذلك في أساس القيم الغذائية ونموذج التقييم.
+        </p>
+        <div className="sheet-choices">
+          <button type="button" className="choice-button" onClick={() => answerFoodType('drink')}>
+            نعم، مشروب
+          </button>
+          <button type="button" className="choice-button" onClick={() => answerFoodType('food')}>
+            لا، طعام صلب
+          </button>
+        </div>
+      </Sheet>
 
       {scannerOpen && (
         <BarcodeScanner
