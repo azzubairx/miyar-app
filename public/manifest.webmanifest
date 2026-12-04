@@ -1,0 +1,49 @@
+{
+  "id": "./",
+  "name": "مِعيار: تقييم علمي للمنتجات الغذائية ومستحضرات التجميل",
+  "short_name": "مِعيار",
+  "description": "امسح باركود أي منتج غذائي أو تجميلي، واقرأ إشارات واضحة مبنية على قاعدة معرفة موثقة. بلا درجة تجميلية واحدة.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#123c36",
+  "background_color": "#f6f1e7",
+  "categories": ["food", "health", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "امسح منتجًا",
+      "short_name": "مسح",
+      "url": "./",
+      "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "السجل المحلي",
+      "short_name": "السجل",
+      "url": "./#/history",
+      "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

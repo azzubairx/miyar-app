@@ -44,7 +44,7 @@
 
 ## التشغيل السريع
 
-المتطلبات: Node.js 20+ وnpm.
+المتطلبات: Node.js 24 وnpm. لبناء APK أندرويد راجع `docs/MOBILE-APP.md`.
 
 ```bash
 npm install
@@ -52,6 +52,7 @@ npm run assets     # ينسخ محرك OCR وملفات اللغة والـWASM 
 npm run dev        # خادم تطوير على المنفذ الافتراضي 5173
 npm run build      # فحص TypeScript + بناء الإنتاج في dist/
 npm run preview    # معاينة بناء الإنتاج
+npx cap sync android # مزامنة الواجهة مع غلاف Capacitor (اختياري)
 npm run validate   # التحقق من سلامة قاعدة المعرفة
 npm test           # تشغيل كل الاختبارات (Vitest)
 ```

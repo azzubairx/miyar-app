@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { CloseIcon, MenuIcon } from './Icons';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { CloseIcon, HistoryIcon, MenuIcon, ScanIcon, SettingsIcon, BookIcon } from './Icons';
 import { meta } from '../database';
+import { runBackGuard } from '../lib/native-back';
 
 const NAV = [
-  { to: '/', label: 'الرئيسية', end: true },
+  { to: '/', label: 'مسح', end: true },
+  { to: '/learn', label: 'تعلّم' },
   { to: '/food', label: 'الغذاء' },
   { to: '/cosmetics', label: 'التجميل' },
   { to: '/knowledge', label: 'قاعدة المعرفة' },
   { to: '/methodology', label: 'المنهجية' },
   { to: '/sources', label: 'المصادر' },
   { to: '/about', label: 'عن المنصة' },
+];
+
+const BOTTOM_NAV = [
+  { to: '/', label: 'مسح', icon: ScanIcon, end: true },
+  { to: '/history', label: 'السجل', icon: HistoryIcon },
+  { to: '/learn', label: 'تعلّم', icon: BookIcon },
+  { to: '/settings', label: 'الإعدادات', icon: SettingsIcon },
 ];
 
 function BrandMark() {
@@ -36,11 +45,11 @@ function Header() {
   return (
     <header className="site-header">
       <div className="header-inner">
-        <Link to="/" className="brand" aria-label="مِعيار — الصفحة الرئيسية">
+        <Link to="/" className="brand" aria-label="مِعيار — المسح">
           <BrandMark />
           <span className="brand-text">
             <strong>مِعيار</strong>
-            <small>تقييم مستقل · أدلة موثقة</small>
+            <small>امسح · افهم · قرّر</small>
           </span>
         </Link>
 
@@ -72,6 +81,27 @@ function Header() {
   );
 }
 
+function BottomNav() {
+  return (
+    <nav className="bottom-nav" aria-label="التنقل السريع">
+      {BOTTOM_NAV.map((item) => {
+        const Icon = item.icon;
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) => (isActive ? 'bottom-link is-active' : 'bottom-link')}
+          >
+            <Icon size={22} />
+            <span>{item.label}</span>
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+}
+
 function Footer() {
   return (
     <footer className="site-footer">
@@ -85,11 +115,19 @@ function Footer() {
         </div>
 
         <div className="footer-col">
+          <h3>التطبيق</h3>
+          <Link to="/">مسح باركود</Link>
+          <Link to="/history">السجل المحلي</Link>
+          <Link to="/settings">الإعدادات</Link>
+          <Link to="/report">التقرير</Link>
+        </div>
+
+        <div className="footer-col">
           <h3>المنصة</h3>
           <Link to="/food">تحليل غذائي</Link>
           <Link to="/cosmetics">تحليل تجميلي</Link>
-          <Link to="/report">التقرير</Link>
           <Link to="/knowledge">قاعدة المعرفة</Link>
+          <Link to="/learn">تعلّم</Link>
         </div>
 
         <div className="footer-col">
@@ -117,8 +155,28 @@ function Footer() {
   );
 }
 
+function useAndroidBack() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const capacitor = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    if (!capacitor?.isNativePlatform?.()) return;
+    let remove: (() => void) | undefined;
+    void import('@capacitor/app').then(({ App }) => {
+      void App.addListener('backButton', ({ canGoBack }) => {
+        if (runBackGuard()) return;
+        if (canGoBack) navigate(-1);
+        else void App.exitApp();
+      }).then((handle) => {
+        remove = () => void handle.remove();
+      });
+    });
+    return () => remove?.();
+  }, [navigate]);
+}
+
 export default function Layout() {
   const location = useLocation();
+  useAndroidBack();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -134,6 +192,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <BottomNav />
     </div>
   );
 }

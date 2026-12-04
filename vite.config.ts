@@ -31,7 +31,12 @@ function serviceWorkerPlugin(): Plugin {
       const fonts = listFiles(join(process.cwd(), 'public', 'fonts')).map(
         (file) => `./fonts/${basename(file)}`,
       );
-      const precache = [...new Set([...bundled, ...fonts])];
+      const icons = listFiles(join(process.cwd(), 'public', 'assets'))
+        .filter((file) => /\.(png|svg)$/.test(file))
+        .map((file) => `./assets/${basename(file)}`);
+      const precache = [
+        ...new Set([...bundled, ...fonts, ...icons, './manifest.webmanifest']),
+      ];
       const template = readFileSync(join(process.cwd(), 'scripts', 'sw-template.js'), 'utf8');
       const version = Date.now().toString(36);
       const source = template

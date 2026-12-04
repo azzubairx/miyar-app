@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { getReferences } from '../database';
 import { ArrowIcon, PrintIcon, ShieldIcon } from '../components/Icons';
 import { Badge, Callout, EmptyState, ExternalLink, Meter, SectionHeading } from '../components/ui';
+import { printPage } from '../lib/print';
 import type {
   AlertSeverity,
   CosmeticsEvaluationResult,
@@ -597,7 +598,7 @@ export default function ReportPage() {
           <span className="muted">آخر تقرير على هذا الجهاز</span>
         </div>
         <div className="report-toolbar-right">
-          <button type="button" className="button button-ghost button-small" onClick={() => window.print()}>
+          <button type="button" className="button button-ghost button-small" onClick={printPage}>
             <PrintIcon size={16} />
             طباعة / PDF
           </button>
