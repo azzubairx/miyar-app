@@ -450,9 +450,7 @@ export default function KnowledgeBasePage() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={
-              inApp ? 'ابحث بالاسم أو رقم E أو اسم INCI…' : 'ابحث بالاسم، رقم E، INCI، أو الفئة…'
-            }
+            placeholder={inApp ? 'ابحث بالاسم أو رقم E…' : 'ابحث بالاسم، رقم E، INCI، أو الفئة…'}
           />
         </div>
         <div className="segmented kb-tabs" role="group" aria-label="تصفية حسب النوع">
@@ -528,7 +526,7 @@ export default function KnowledgeBasePage() {
               </dd>
             </div>
             <div>
-              <dt>أسماء في الفهرس التعريفي</dt>
+              <dt>أسماء الفهرس</dt>
               <dd>
                 {(
                   (meta.additive_index_count ?? 0) +
@@ -558,7 +556,7 @@ export default function KnowledgeBasePage() {
         </div>
       )}
 
-      {query.trim().length >= 2 && (coverageResults.length > 0 || results.length === 0) && (
+      {query.trim().length >= 2 && coverageResults.length > 0 && (
         <section className={inApp ? 'kb-coverage kb-coverage-app' : 'kb-coverage'}>
           {inApp ? (
             <p className="kb-coverage-label">فهرس التغطية · تعريف فقط</p>
@@ -569,20 +567,14 @@ export default function KnowledgeBasePage() {
               lead="أسماء يعرفها الفهرس التعريفي دون بطاقة منسّقة. تُعرض للتعريف فقط، ولا تصدر المنصة عليها حكم سلامة."
             />
           )}
-          {coverage === null ? (
-            <p className="muted">جارٍ تحميل فهرس التغطية…</p>
-          ) : coverageResults.length === 0 ? (
-            <p className="muted">لا يظهر هذا الاسم في فهرس التغطية أيضًا.</p>
-          ) : (
-            <div className="kb-list">
-              {coverageResults.map((reference, index) => (
-                <CoverageCard
-                  reference={reference}
-                  key={`${reference.label ?? reference.name}-${index}`}
-                />
-              ))}
-            </div>
-          )}
+          <div className="kb-list">
+            {coverageResults.map((reference, index) => (
+              <CoverageCard
+                reference={reference}
+                key={`${reference.label ?? reference.name}-${index}`}
+              />
+            ))}
+          </div>
         </section>
       )}
 
