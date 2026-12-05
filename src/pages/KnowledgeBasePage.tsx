@@ -7,6 +7,8 @@ import { loadCoverageIndexes } from '../database/coverage-load';
 import type { AdditiveIndexEntry, CoverageIndexes } from '../database/coverage';
 import { foodCoverageReference } from '../database/food-coverage';
 import { normalizeText, canonicalENumber } from '../lib/normalize';
+import { isAppShell, useShellMode } from '../lib/shell';
+import { arabicQuantity } from '../lib/arabic-count';
 import type {
   CosmeticIngredient,
   CoverageReference,
@@ -16,6 +18,26 @@ import type {
 } from '../types';
 
 type Tab = 'all' | 'food' | 'cosmetics';
+
+// Short, real queries a first-time user can tap without knowing an E number or
+// an INCI name. Each one lands on a curated card, not on an empty screen.
+const QUICK_QUERIES: Array<{ label: string; query: string }> = [
+  { label: 'E 102', query: 'E 102' },
+  { label: 'E 621', query: 'E 621' },
+  { label: 'أسبارتام', query: 'أسبارتام' },
+  { label: 'E 330', query: 'E 330' },
+  { label: 'ريتينول', query: 'ريتينول' },
+  { label: 'ميثيل بارابين', query: 'ميثيل بارابين' },
+  { label: 'ليمونين', query: 'ليمونين' },
+  { label: 'ثاني أكسيد التيتانيوم', query: 'ثاني أكسيد التيتانيوم' },
+];
+
+const CARD_COUNT = {
+  one: 'بطاقة واحدة',
+  two: 'بطاقتان',
+  few: 'بطاقات',
+  many: 'بطاقة',
+};
 
 const CONFIDENCE_LABELS: Record<string, string> = {
   official_regulation: 'تنظيم رسمي',
@@ -55,9 +77,11 @@ function LimitView({ limit }: { limit: Limit }) {
     <div className="kb-limit">
       <div className="kb-limit-head">
         <strong>{LIMIT_LABELS[limit.kind] ?? limit.kind}</strong>
-        <span>
-          {limit.value === null ? 'غير محدد رقميًا' : `${limit.value} ${limit.unit}`}
-        </span>
+        {limit.value === null ? (
+          <span>غير محدد رقميًا</span>
+        ) : (
+          <span dir="ltr">{`${limit.value} ${limit.unit}`}</span>
+        )}
       </div>
       {limit.basis_ar && <p>{limit.basis_ar}</p>}
       {limit.conditions_ar && <p>{limit.conditions_ar}</p>}
@@ -274,6 +298,8 @@ export default function KnowledgeBasePage() {
   const [query, setQuery] = useState(initialQuery);
   const [tab, setTab] = useState<Tab>('all');
   const [category, setCategory] = useState('all');
+  const shell = useShellMode();
+  const inApp = isAppShell(shell);
 
   const allEntries = useMemo<KnowledgeEntry[]>(
     () => [...foodAdditives, ...cosmeticIngredients],
@@ -390,21 +416,28 @@ export default function KnowledgeBasePage() {
     return out;
   }, [coverage, query, tab]);
 
+  // In the app shell the tab opens on a search field, not on 71 collapsed
+  // cards. A wall of records is a website habit; the phone screen is for
+  // looking one thing up.
+  const browsing = inApp && !query.trim() && category === 'all';
+
   return (
     <div className="page">
-      <header className="page-intro">
-        <div className="page-intro-icon">
-          <BookIcon size={28} />
-        </div>
-        <div>
-          <span className="mono-label">KNOWLEDGE BASE / {meta.version}</span>
-          <h1>قاعدة المعرفة</h1>
-          <p>
-            بطاقات موثقة للمواد التي يعرفها المحرك. كل بطاقة تذكر الحالة التنظيمية والحدود والمراجع
-            وملاحظات المنصة. ما ليس هنا لا نحكم عليه.
-          </p>
-        </div>
-      </header>
+      {!inApp && (
+        <header className="page-intro">
+          <div className="page-intro-icon">
+            <BookIcon size={28} />
+          </div>
+          <div>
+            <span className="mono-label">KNOWLEDGE BASE / {meta.version}</span>
+            <h1>قاعدة المعرفة</h1>
+            <p>
+              بطاقات موثقة للمواد التي يعرفها المحرك. كل بطاقة تذكر الحالة التنظيمية والحدود
+              والمراجع وملاحظات المنصة. ما ليس هنا لا نحكم عليه.
+            </p>
+          </div>
+        </header>
+      )}
 
       <div className="kb-toolbar">
         <div className="kb-search">
@@ -417,7 +450,9 @@ export default function KnowledgeBasePage() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="ابحث بالاسم، رقم E، INCI، أو الفئة…"
+            placeholder={
+              inApp ? 'ابحث بالاسم أو رقم E أو اسم INCI…' : 'ابحث بالاسم، رقم E، INCI، أو الفئة…'
+            }
           />
         </div>
         <div className="segmented kb-tabs" role="group" aria-label="تصفية حسب النوع">
@@ -435,32 +470,79 @@ export default function KnowledgeBasePage() {
             التجميل
           </button>
         </div>
-        <div className="kb-filter">
-          <label htmlFor="kb-category">الفئة</label>
-          <select id="kb-category" value={category} onChange={(event) => setCategory(event.target.value)}>
-            <option value="all">كل الفئات</option>
-            {categories.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+        {!inApp && (
+          <div className="kb-filter">
+            <label htmlFor="kb-category">الفئة</label>
+            <select
+              id="kb-category"
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+            >
+              <option value="all">كل الفئات</option>
+              {categories.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {!browsing && (
+        <div className="kb-results-head">
+          <span>
+            {results.length === 0
+              ? 'لا بطاقة موثقة'
+              : arabicQuantity(results.length, CARD_COUNT)}
+          </span>
+          <span className="kb-muted">
+            {meta.food_additives_count} إضافًا غذائيًا · {meta.cosmetic_ingredients_count} مكوّنًا تجميليًا
+          </span>
         </div>
-      </div>
+      )}
 
-      <div className="kb-results-head">
-        <span>{results.length} نتيجة</span>
-        <span className="kb-muted">
-          {meta.food_additives_count} إضافًا غذائيًا · {meta.cosmetic_ingredients_count} مكوّنًا تجميليًا
-        </span>
-      </div>
-
-      {results.length === 0 ? (
-        coverageResults.length > 0 ? (
-          <p className="kb-muted kb-empty-note">
-            لا توجد بطاقة منسّقة لهذا الاسم. النتائج أدناه من فهرس التغطية، وهي تعريفية فقط.
+      {browsing ? (
+        <section className="kb-browse">
+          <p className="kb-browse-lead">
+            ابحث بالاسم العربي أو الإنجليزي، أو برقم E، أو باسم INCI. تظهر البطاقة الموثقة إن وُجدت،
+            وإلا عرضنا ما يعرفه الفهرس التعريفي دون حكم.
           </p>
-        ) : (
+          <div className="kb-browse-chips">
+            {QUICK_QUERIES.map((item) => (
+              <button
+                type="button"
+                className="kb-chip"
+                key={item.query}
+                onClick={() => setQuery(item.query)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <dl className="kb-browse-stats">
+            <div>
+              <dt>بطاقات موثقة</dt>
+              <dd>
+                {meta.food_additives_count + meta.cosmetic_ingredients_count}
+              </dd>
+            </div>
+            <div>
+              <dt>أسماء في الفهرس التعريفي</dt>
+              <dd>
+                {(
+                  (meta.additive_index_count ?? 0) +
+                  (meta.ingredient_index_count ?? 0) +
+                  (meta.food_ingredient_index_count ?? 0)
+                ).toLocaleString('en-US')}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      ) : results.length === 0 ? (
+        coverage === null && query.trim().length >= 2 ? (
+          <p className="kb-muted">جارٍ البحث في فهرس التغطية…</p>
+        ) : coverageResults.length > 0 ? null : (
           <EmptyState title="لا توجد نتائج مطابقة">
             <p>
               جرّب اسمًا آخر أو رقم E أو اسم INCI. إذا لم تجد المادة، فهي خارج تغطية قاعدة المعرفة،
@@ -477,12 +559,16 @@ export default function KnowledgeBasePage() {
       )}
 
       {query.trim().length >= 2 && (coverageResults.length > 0 || results.length === 0) && (
-        <section className="kb-coverage">
-          <SectionHeading
-            eyebrow="COVERAGE INDEX"
-            title="نتائج من فهرس التغطية"
-            lead="أسماء يعرفها الفهرس التعريفي دون بطاقة منسّقة. تُعرض للتعريف فقط، ولا تصدر المنصة عليها حكم سلامة."
-          />
+        <section className={inApp ? 'kb-coverage kb-coverage-app' : 'kb-coverage'}>
+          {inApp ? (
+            <p className="kb-coverage-label">فهرس التغطية · تعريف فقط</p>
+          ) : (
+            <SectionHeading
+              eyebrow="COVERAGE INDEX"
+              title="نتائج من فهرس التغطية"
+              lead="أسماء يعرفها الفهرس التعريفي دون بطاقة منسّقة. تُعرض للتعريف فقط، ولا تصدر المنصة عليها حكم سلامة."
+            />
+          )}
           {coverage === null ? (
             <p className="muted">جارٍ تحميل فهرس التغطية…</p>
           ) : coverageResults.length === 0 ? (
@@ -500,35 +586,39 @@ export default function KnowledgeBasePage() {
         </section>
       )}
 
-      <SectionHeading
-        eyebrow="SCOPE"
-        title="ما الذي تغطيه القاعدة؟"
-        lead={meta.scope_ar}
-      />
-      <div className="kb-scope">
-        <div>
-          <h3>الغذاء</h3>
-          <p>
-            21 إضافًا غذائيًا يشمل الألوان الاصطناعية والمواد الحافظة ومضادات الأكسدة والمحليات
-            والمثبتات ومعززات النكهة. الحدود المرجعية من EFSA حيث تتوفر، مع تمييز غياب القيمة
-            الرقمية عن السلامة.
-          </p>
-        </div>
-        <div>
-          <h3>التجميل</h3>
-          <p>
-            50 مكوّنًا ذا أولوية يشمل مواد محظورة ومقيدة ومواد حافظة ومرشحات UV ومسببات حساسية
-            عطرية. الحالة التنظيمية من ملاحق اللائحة 1223/2009، وآراء SCCS حيث تتوفر.
-          </p>
-        </div>
-        <div>
-          <h3>ما ليس هنا</h3>
-          <p>
-            ليست قائمة كاملة بكل مادة في الملاحق، ولا قاعدة تقييم للتركيبات الكاملة. غياب مادة لا
-            يعني سلامتها، ووجودها لا يعني أن المنتج آمن.
-          </p>
-        </div>
-      </div>
+      {!inApp && (
+        <>
+          <SectionHeading
+            eyebrow="SCOPE"
+            title="ما الذي تغطيه القاعدة؟"
+            lead={meta.scope_ar}
+          />
+          <div className="kb-scope">
+            <div>
+              <h3>الغذاء</h3>
+              <p>
+                21 إضافًا غذائيًا يشمل الألوان الاصطناعية والمواد الحافظة ومضادات الأكسدة والمحليات
+                والمثبتات ومعززات النكهة. الحدود المرجعية من EFSA حيث تتوفر، مع تمييز غياب القيمة
+                الرقمية عن السلامة.
+              </p>
+            </div>
+            <div>
+              <h3>التجميل</h3>
+              <p>
+                50 مكوّنًا ذا أولوية يشمل مواد محظورة ومقيدة ومواد حافظة ومرشحات UV ومسببات حساسية
+                عطرية. الحالة التنظيمية من ملاحق اللائحة 1223/2009، وآراء SCCS حيث تتوفر.
+              </p>
+            </div>
+            <div>
+              <h3>ما ليس هنا</h3>
+              <p>
+                ليست قائمة كاملة بكل مادة في الملاحق، ولا قاعدة تقييم للتركيبات الكاملة. غياب مادة لا
+                يعني سلامتها، ووجودها لا يعني أن المنتج آمن.
+              </p>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

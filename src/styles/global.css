@@ -2189,6 +2189,70 @@ svg {
   display: grid;
   gap: 10px;
 }
+
+/* Search-first opening. A first-time user does not know an E number, so give
+   a few real names to tap instead of a wall of 71 records. */
+.kb-browse {
+  display: grid;
+  gap: 18px;
+  padding: 4px 0 8px;
+}
+.kb-browse-lead {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+.kb-browse-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kb-chip {
+  min-height: 42px;
+  padding: 10px 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+.kb-chip:active {
+  background: var(--paper-2);
+}
+.kb-chip:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.kb-browse-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.kb-browse-stats > div {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-2);
+}
+.kb-browse-stats dt {
+  font-size: 0.74rem;
+  color: var(--ink-faint);
+}
+.kb-browse-stats dd {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--green-deep);
+}
 .kb-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -5175,11 +5239,152 @@ html.sheet-open {
 .is-app .page-head {
   margin-bottom: 18px;
 }
+.is-app .page-head .scan-eyebrow {
+  display: none;
+}
 .is-app .page-head h1 {
   font-size: 1.6rem;
 }
 .is-app .page-head p {
   font-size: 0.92rem;
+}
+
+/* The app bar already names the screen. A second hero title, an icon medallion
+   and a tracked-caps eyebrow underneath make the tab read like a web page. */
+.is-app .page-intro {
+  display: block;
+  padding: 2px 2px 12px;
+  margin: 0 0 18px;
+  border-bottom: 0;
+}
+.is-app .page-intro-icon,
+.is-app .page-intro .mono-label,
+.is-app .page-intro h1 {
+  display: none;
+}
+.is-app .page-intro p {
+  margin: 0;
+  max-width: 46ch;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.is-app .section-eyebrow {
+  display: none;
+}
+
+/* Knowledge base in the app: the search field stays reachable while the
+   results scroll, and the tab row becomes a full-width control. */
+.is-app .kb-toolbar {
+  position: sticky;
+  top: calc(52px + env(safe-area-inset-top));
+  z-index: 40;
+  gap: 10px;
+  margin: -18px -16px 14px;
+  padding: 10px 16px;
+  background: rgba(246, 241, 231, 0.94);
+  backdrop-filter: blur(12px) saturate(1.1);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  border-bottom: 1px solid var(--line);
+}
+.is-app .kb-search {
+  min-width: 0;
+  flex-basis: 100%;
+  padding: 11px 15px;
+  color: var(--ink-soft);
+}
+.is-app .kb-search input {
+  font-size: 1rem;
+}
+.is-app .kb-tabs {
+  width: 100%;
+  display: flex;
+}
+.is-app .kb-tabs button {
+  flex: 1;
+  min-height: 38px;
+  padding: 8px 6px;
+  font-size: 0.86rem;
+}
+.is-app .kb-card summary {
+  padding: 15px 16px;
+  align-items: flex-start;
+}
+.is-app .kb-toggle {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.is-app .kb-card-title h3 {
+  font-size: 1.05rem;
+}
+.is-app .kb-card-title {
+  gap: 8px;
+}
+.is-app .kb-results-head {
+  padding: 4px 2px 12px;
+  border-top: 0;
+}
+.is-app .kb-results-head .kb-muted {
+  display: none;
+}
+.is-app .kb-block p {
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+.is-app .kb-facts strong {
+  font-size: 0.86rem;
+}
+
+/* Learn tab. The desktop home page opens with a display hero and two calls to
+   action; inside the app those repeat the scan tab and eat the first screen.
+   The explanatory blocks underneath stay. */
+.is-app .home {
+  width: 100%;
+  max-width: 720px;
+  padding: 18px 16px 28px;
+}
+.is-app .hero {
+  display: block;
+  min-height: 0;
+  padding: 0 0 22px;
+}
+.is-app .hero .eyebrow,
+.is-app .hero-actions,
+.is-app .hero-footnote,
+.is-app .history-section,
+.is-app .closing-band {
+  display: none;
+}
+.is-app .hero h1 {
+  margin: 0 0 10px;
+  font-family: var(--font-sans);
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+.is-app .hero-lead {
+  margin: 0 0 20px;
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  line-height: 1.7;
+}
+.is-app .hero-card {
+  margin-top: 4px;
+}
+.is-app .numbers-section,
+.is-app .module-section,
+.is-app .principles-section {
+  margin-top: 8px;
+}
+.is-app .section-heading h2 {
+  font-size: 1.3rem;
+}
+.is-app .section-lead {
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.65;
 }
 
 /* --------------------------- Scan screen (app) ---------------------------- */
@@ -5763,12 +5968,16 @@ button.recent-item {
   padding-top: 28px;
   border-top: 1px solid var(--line);
 }
+.kb-coverage-app {
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: 0;
+}
+.kb-coverage-label {
+  margin: 0 0 10px;
+  font-size: 0.76rem;
+  color: var(--ink-faint);
+}
 .kb-coverage .section-heading {
   margin-bottom: 16px;
-}
-.kb-empty-note {
-  margin: 8px 0 0;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--paper-2);
 }

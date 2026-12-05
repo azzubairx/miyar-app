@@ -29,7 +29,7 @@ export function SectionHeading({
       {(number || eyebrow) && (
         <div className="section-kicker">
           {number && <span className="section-number">{number}</span>}
-          {eyebrow && <span>{eyebrow}</span>}
+          {eyebrow && <span className="section-eyebrow">{eyebrow}</span>}
         </div>
       )}
       <h2>{title}</h2>

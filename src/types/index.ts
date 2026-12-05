@@ -116,6 +116,10 @@ export interface KnowledgeBaseMeta {
   food_additives_count: number;
   cosmetic_ingredients_count: number;
   references_count: number;
+  /** Coverage index sizes. Optional because older exported snapshots predate them. */
+  additive_index_count?: number;
+  ingredient_index_count?: number;
+  food_ingredient_index_count?: number;
   scope_ar: string;
   changelog_ar: string[];
 }
