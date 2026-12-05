@@ -377,7 +377,7 @@ export async function lookupProduct(
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
-          'X-User-Agent': options.userAgent ?? 'Miyar/1.0 (+https://azzubair.ly/miyar/)',
+          'X-User-Agent': options.userAgent ?? 'Miyar/1.0 (+https://azzubair.ly/miyar-app/)',
         },
         credentials: 'omit',
         redirect: 'follow',

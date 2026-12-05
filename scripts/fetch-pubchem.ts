@@ -39,7 +39,7 @@ function sleep(ms: number): Promise<void> {
 
 async function json<T>(url: string): Promise<T | null> {
   const response = await fetch(url, {
-    headers: { 'User-Agent': 'miyar-data-ingestion/0.4 (https://azzubair.ly/miyar/)' },
+    headers: { 'User-Agent': 'miyar-data-ingestion/0.4 (https://azzubair.ly/miyar-app/)' },
   });
   if (response.status === 404) return null;
   if (!response.ok) {

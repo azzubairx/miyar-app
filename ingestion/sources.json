@@ -367,11 +367,11 @@
       "key": "curated-kb",
       "name": "قاعدة المعرفة المنسّقة (مِعيار)",
       "organization": "مِعيار",
-      "homepage": "https://azzubair.ly/miyar/",
+      "homepage": "https://azzubair.ly/miyar-app/",
       "jurisdiction": "INTL",
       "license": {
         "name": "تجميع داخلي من وثائق رسمية؛ كل مرجع يحتفظ بترخيصه",
-        "url": "https://azzubair.ly/miyar/",
+        "url": "https://azzubair.ly/miyar-app/",
         "status": "verified",
         "commercial_reuse": true,
         "attribution_required": true,
